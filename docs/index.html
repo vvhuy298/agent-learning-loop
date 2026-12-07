@@ -1,0 +1,607 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Agent Learning Loop</title>
+<link href="https://fonts.googleapis.com/css2?family=Instrument+Serif:ital@0;1&family=Geist:wght@400;500;600&family=Geist+Mono:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+*, *::before, *::after { box-sizing: border-box; }
+:root {
+  --paper: #f5f5f5; --paper-2: #ececec; --card: #ffffff;
+  --ink: #2d3142; --muted: #4f5d75; --soft: #7a8399;
+  --rule: rgba(45,49,66,0.12); --rule-solid: #bfc0c0;
+  --accent: #eb6c36; --accent-tint: rgba(235,108,54,0.08); --link: #2e5aa8;
+  --sans: 'Geist', system-ui, -apple-system, sans-serif;
+  --serif: 'Instrument Serif', Georgia, serif;
+  --mono: 'Geist Mono', ui-monospace, SFMono-Regular, monospace;
+}
+html { -webkit-text-size-adjust: 100%; }
+body { margin: 0; background: var(--paper); color: var(--ink); font: 16px/1.7 var(--sans); overflow-wrap: break-word; }
+.wrap { max-width: 1100px; margin: 0 auto; padding: 56px 24px 72px; }
+.eyebrow { font: 500 11px/1.4 var(--mono); letter-spacing: .18em; text-transform: uppercase; color: var(--muted); margin: 0 0 12px; }
+h1 { font: 400 clamp(34px, 5vw, 54px)/1.08 var(--serif); letter-spacing: -.02em; margin: 0 0 18px; max-width: 20ch; }
+.lede { font-size: 19px; line-height: 1.6; color: var(--muted); max-width: 62ch; margin: 0 0 36px; }
+h2 { font: 400 32px/1.15 var(--serif); letter-spacing: -.01em; margin: 72px 0 8px; display: flex; gap: 14px; align-items: baseline; }
+h2 .n { font: 500 12px var(--mono); letter-spacing: .12em; color: var(--accent); }
+h3 { font: 600 17px/1.4 var(--sans); margin: 28px 0 8px; }
+p { margin: 0 0 14px; max-width: 72ch; }
+.sub { color: var(--muted); margin-bottom: 22px; }
+ul { margin: 0 0 16px; padding-left: 20px; max-width: 72ch; }
+li { margin: 0 0 8px; }
+code, .mono { font-family: var(--mono); font-size: .88em; }
+code { background: var(--paper-2); padding: 1px 5px; border-radius: 3px; overflow-wrap: anywhere; }
+pre { font: 13px/1.6 var(--mono); background: var(--card); border: 1px solid var(--rule); border-radius: 6px; padding: 14px 16px; overflow-x: auto; margin: 0 0 16px; }
+b, strong { font-weight: 600; }
+
+.stats { display: grid; grid-template-columns: 1.15fr 1fr 1fr 0.9fr 1.05fr; border: 1px solid var(--rule); border-radius: 6px; background: var(--card); }
+.stat { padding: 18px 20px; border-left: 1px solid var(--rule); }
+.stat:first-child { border-left: 0; }
+.stat .v { font: 400 36px/1 var(--serif); letter-spacing: -.02em; }
+.stat .v.accent { color: var(--accent); }
+.stat .k { font: 500 10px/1.5 var(--mono); letter-spacing: .12em; text-transform: uppercase; color: var(--muted); margin-top: 8px; }
+
+.cards { display: grid; gap: 14px; grid-template-columns: 1.1fr 1fr 0.9fr; margin: 18px 0; }
+.cards.two { grid-template-columns: 1.1fr 0.9fr; }
+.card { background: var(--card); border: 1px solid var(--rule); border-radius: 6px; padding: 18px 20px; }
+.card h3 { margin: 0 0 6px; display: flex; align-items: center; gap: 8px; font-size: 15px; }
+.card p, .card li { font-size: 15px; }
+.card p:last-child, .card ul:last-child { margin-bottom: 0; }
+.dot { width: 8px; height: 8px; border-radius: 50%; background: var(--muted); flex: none; }
+.dot.accent { background: var(--accent); }
+.dot.ink { background: var(--ink); }
+
+figure { margin: 22px 0 10px; }
+.diagram-container { width: 100%; overflow-x: auto; background: var(--paper); border-top: 1px solid var(--rule); border-bottom: 1px solid var(--rule); }
+.diagram-container svg { display: block; width: 100%; }
+.scroll-hint { display: none; font: 500 10px var(--mono); letter-spacing: .12em; text-transform: uppercase; color: var(--soft); margin: 0 0 6px; }
+@media (max-width: 1100px) { .scroll-hint { display: block; } }
+figcaption { font: italic 400 16px/1.5 var(--serif); color: var(--muted); margin-top: 10px; max-width: 80ch; }
+
+.table-wrap { overflow-x: auto; background: var(--card); border: 1px solid var(--rule); border-radius: 6px; margin: 18px 0; }
+table { border-collapse: collapse; width: 100%; font-size: 14.5px; line-height: 1.6; }
+th, td { text-align: left; vertical-align: top; padding: 11px 14px; border-top: 1px solid var(--rule); overflow-wrap: break-word; }
+thead th { border-top: 0; font: 500 10.5px/1.5 var(--mono); letter-spacing: .1em; text-transform: uppercase; color: var(--muted); background: var(--paper-2); }
+th[scope=row] { font-weight: 600; }
+td.num, th.num { text-align: right; white-space: nowrap; font-variant-numeric: tabular-nums; }
+tr.total td, tr.total th { font-weight: 600; border-top: 1px solid var(--rule-solid); }
+.note { font-size: 13.5px; color: var(--soft); max-width: 80ch; }
+.callout { border-left: 2px solid var(--accent); padding: 4px 0 4px 18px; margin: 22px 0; font: italic 400 21px/1.45 var(--serif); color: var(--ink); max-width: 60ch; }
+footer { margin-top: 72px; padding-top: 16px; border-top: 1px solid var(--rule); font: 12px var(--mono); color: var(--soft); }
+
+@media (max-width: 860px) {
+  .stats { grid-template-columns: 1fr 1fr; }
+  .stat { border-left: 0; border-top: 1px solid var(--rule); }
+  .stat:nth-child(-n+2) { border-top: 0; }
+  .stat:nth-child(even) { border-left: 1px solid var(--rule); }
+  .cards, .cards.two { grid-template-columns: 1fr; }
+}
+@media (max-width: 600px) {
+  .wrap { padding: 32px 16px 48px; }
+  h2 { font-size: 27px; margin-top: 56px; }
+  .lede { font-size: 17px; }
+}
+@media print {
+  body { background: #fff; }
+  .diagram-container { overflow: visible; }
+  .diagram-container svg { min-width: 0 !important; }
+  h2, figure, .card, tr { break-inside: avoid; }
+}
+</style>
+</head>
+<body>
+<main class="wrap">
+
+<p class="eyebrow">Technical proposal · Developer tooling</p>
+<h1>A review-gated loop that turns agent session logs into rules</h1>
+<p class="lede">A local tool that reads the logs a coding agent writes for every session and asks a model which mistakes recur. Each finding appears in a web page where a person approves, edits or skips it, and only an approved rule is written into the agent's global instruction file. The first working version was committed on one day, from a written plan. Section 06 covers how the analyzer changed that afternoon.</p>
+
+<section class="stats" aria-label="Key figures">
+  <div class="stat"><div class="v accent">29</div><div class="k">Commits, built in one day</div></div>
+  <div class="stat"><div class="v">63</div><div class="k">Automated test cases</div></div>
+  <div class="stat"><div class="v">6,000</div><div class="k">Characters of narrative per session, at most</div></div>
+  <div class="stat"><div class="v">5</div><div class="k">Sessions per model call</div></div>
+  <div class="stat"><div class="v">6</div><div class="k">Tables in one SQLite file</div></div>
+</section>
+
+<h2 id="problem"><span class="n">01</span>The problem</h2>
+<p>A coding agent that reads a global instruction file gets better only when someone edits that file. In practice the edits happen after a bad afternoon, from memory, and they cover the mistakes the user complained about. The mistakes nobody noticed never reach the file.</p>
+<p>The evidence is already on disk. The agent writes each session as a JSONL file: user messages, assistant messages, and the tool calls in between. A month of work is a large pile of those files, and reading them by hand does not happen.</p>
+<p>My first attempt was a keyword detector. It scored user messages against 30 correction phrases in two languages plus three behavioural signals (a very short reply after a long answer, an interrupted request, the same request sent twice) and sent only the hits to the model. A gate like that only sees mistakes the user complained about. If the agent guesses or skips a check and I do not notice, there is no correction phrase to match. The phrase list also matches substrings, and one three-letter Vietnamese word for "wrong" matches inside the English word "said" at confidence 0.7, above the default threshold of 0.6. The plan set that threshold, and the history has no tuning step.</p>
+<p>The second problem is trust. A model's suggestion is a guess about my habits, and a rule in the instruction file applies to every later session. Whatever writes there needs a person's approval and a way back.</p>
+
+<h2 id="goals"><span class="n">02</span>Design goals</h2>
+<div class="cards">
+  <div class="card"><h3><span class="dot accent"></span>A person decides every rule</h3><p>Findings start as <code>pending</code>. Only <code>approved</code> or <code>edited</code> findings can be applied, and the server checks that status again at apply time.</p></div>
+  <div class="card"><h3><span class="dot ink"></span>Every write can be undone</h3><p>The whole instruction file is copied into the database before each apply, and a restore takes one backup id. The optimizer is the exception, listed in section 13.</p></div>
+  <div class="card"><h3><span class="dot"></span>Prefer causes that recur</h3><p>The prompt asks for root causes that show up in more than one session and caps the answer at five findings per call.</p></div>
+</div>
+<div class="cards two">
+  <div class="card"><h3><span class="dot ink"></span>Write into one marked block</h3><p>Generated rules live between two comment markers, so the hand-written text above them stays where it is. Section 13 lists a path that writes outside it.</p></div>
+  <div class="card"><h3><span class="dot"></span>No new credentials</h3><p>The tool spawns the agent's own command-line client, which already has a login. It stores no API key.</p></div>
+</div>
+
+<h2 id="architecture"><span class="n">03</span>Architecture</h2>
+<p class="sub">A pnpm and Turborepo monorepo with three packages and a CLI: shared types and Zod schemas, an Express 5 server with SQLite, and a React 19 front end with four pages (dashboard, scan and review, rules, settings).</p>
+
+<p>The server and the front end import the same types and Zod schemas, and 18 files in total use the shared package. Turborepo only orders the builds, shared package first. One package would also have worked for a single user, and the layout comes from the plan in the first commit.</p>
+<figure>
+<p class="scroll-hint" aria-hidden="true">Scroll sideways to see the full diagram →</p>
+<div class="diagram-container">
+<svg viewBox="0 0 1060 580" style="min-width:1060px" xmlns="http://www.w3.org/2000/svg" role="img" aria-labelledby="loop-title loop-desc">
+  <title id="loop-title">Scan, analyze, review, apply loop</title>
+  <desc id="loop-desc">Session logs are read by a scanner, summarised by an analyzer that calls a local agent CLI, stored as pending findings, approved or edited in a review UI, and written by an applier into a marked block of the instruction file after a backup.</desc>
+  <defs>
+    <marker id="loop-arrow" markerWidth="8" markerHeight="6" refX="7" refY="3" orient="auto"><polygon points="0 0, 8 3, 0 6" fill="#4f5d75"/></marker>
+    <marker id="loop-arrow-link" markerWidth="8" markerHeight="6" refX="7" refY="3" orient="auto"><polygon points="0 0, 8 3, 0 6" fill="#2e5aa8"/></marker>
+    <marker id="loop-arrow-accent" markerWidth="8" markerHeight="6" refX="7" refY="3" orient="auto"><polygon points="0 0, 8 3, 0 6" fill="#eb6c36"/></marker>
+  </defs>
+  <rect width="100%" height="100%" fill="#f5f5f5"/>
+
+  <!-- arrows first -->
+  <line x1="200" y1="128" x2="278" y2="128" stroke="#4f5d75" stroke-width="1.2" marker-end="url(#loop-arrow)"/>
+  <rect x="223" y="108" width="32" height="12" rx="2" fill="#f5f5f5"/>
+  <text x="239" y="117" fill="#4f5d75" font-size="8" font-family="'Geist Mono', monospace" text-anchor="middle" letter-spacing="0.06em">READ</text>
+  <line x1="480" y1="128" x2="558" y2="128" stroke="#4f5d75" stroke-width="1.2" marker-end="url(#loop-arrow)"/>
+  <rect x="492" y="108" width="54" height="12" rx="2" fill="#f5f5f5"/>
+  <text x="519" y="117" fill="#4f5d75" font-size="8" font-family="'Geist Mono', monospace" text-anchor="middle" letter-spacing="0.06em">SESSIONS</text>
+  <line x1="760" y1="128" x2="838" y2="128" stroke="#2e5aa8" stroke-width="1.2" marker-end="url(#loop-arrow-link)"/>
+  <rect x="780" y="108" width="38" height="12" rx="2" fill="#f5f5f5"/>
+  <text x="799" y="117" fill="#2e5aa8" font-size="8" font-family="'Geist Mono', monospace" text-anchor="middle" letter-spacing="0.06em">STDIN</text>
+  <line x1="660" y1="160" x2="660" y2="254" stroke="#4f5d75" stroke-width="1.2" marker-end="url(#loop-arrow)"/>
+  <rect x="668" y="200" width="54" height="12" rx="2" fill="#f5f5f5"/>
+  <text x="672" y="209" fill="#4f5d75" font-size="8" font-family="'Geist Mono', monospace" letter-spacing="0.06em">FINDINGS</text>
+  <line x1="560" y1="288" x2="482" y2="288" stroke="#4f5d75" stroke-width="1.2" marker-end="url(#loop-arrow)"/>
+  <rect x="497" y="268" width="49" height="12" rx="2" fill="#f5f5f5"/>
+  <text x="521" y="277" fill="#4f5d75" font-size="8" font-family="'Geist Mono', monospace" text-anchor="middle" letter-spacing="0.06em">PENDING</text>
+  <line x1="380" y1="320" x2="380" y2="414" stroke="#eb6c36" stroke-width="1.4" marker-end="url(#loop-arrow-accent)"/>
+  <rect x="388" y="360" width="54" height="12" rx="2" fill="#f5f5f5"/>
+  <text x="392" y="369" fill="#4f5d75" font-size="8" font-family="'Geist Mono', monospace" letter-spacing="0.06em">APPROVED</text>
+  <line x1="280" y1="448" x2="202" y2="448" stroke="#4f5d75" stroke-width="1.2" marker-end="url(#loop-arrow)"/>
+  <rect x="222" y="428" width="38" height="12" rx="2" fill="#f5f5f5"/>
+  <text x="241" y="437" fill="#4f5d75" font-size="8" font-family="'Geist Mono', monospace" text-anchor="middle" letter-spacing="0.06em">WRITE</text>
+  <path d="M 480 448 L 692 448 Q 700 448 700 440 L 700 324" fill="none" stroke="#4f5d75" stroke-width="1.2" stroke-dasharray="5,4" marker-end="url(#loop-arrow)"/>
+  <rect x="546" y="428" width="88" height="12" rx="2" fill="#f5f5f5"/>
+  <text x="590" y="437" fill="#4f5d75" font-size="8" font-family="'Geist Mono', monospace" text-anchor="middle" letter-spacing="0.06em">BACKUP · RULES</text>
+
+  <!-- nodes -->
+  <g>
+    <rect x="40" y="96" width="160" height="64" rx="6" fill="#f5f5f5"/>
+    <rect x="40" y="96" width="160" height="64" rx="6" fill="rgba(45,49,66,0.05)" stroke="#4f5d75" stroke-width="1"/>
+    <rect x="48" y="102" width="24" height="12" rx="2" fill="none" stroke="rgba(79,93,117,0.5)" stroke-width="0.8"/>
+    <text x="60" y="111" fill="#4f5d75" font-size="7" font-family="'Geist Mono', monospace" text-anchor="middle" letter-spacing="0.08em">LOG</text>
+    <text x="120" y="132" fill="#2d3142" font-size="12" font-weight="600" font-family="'Geist', sans-serif" text-anchor="middle">Session logs</text>
+    <text x="120" y="148" fill="#4f5d75" font-size="9" font-family="'Geist Mono', monospace" text-anchor="middle">JSONL, one per session</text>
+  </g>
+  <g>
+    <rect x="280" y="96" width="200" height="64" rx="6" fill="#f5f5f5"/>
+    <rect x="280" y="96" width="200" height="64" rx="6" fill="#ffffff" stroke="#2d3142" stroke-width="1"/>
+    <rect x="288" y="102" width="32" height="12" rx="2" fill="none" stroke="rgba(45,49,66,0.4)" stroke-width="0.8"/>
+    <text x="304" y="111" fill="#4f5d75" font-size="7" font-family="'Geist Mono', monospace" text-anchor="middle" letter-spacing="0.08em">CODE</text>
+    <text x="380" y="132" fill="#2d3142" font-size="12" font-weight="600" font-family="'Geist', sans-serif" text-anchor="middle">Scanner</text>
+    <text x="380" y="148" fill="#4f5d75" font-size="9" font-family="'Geist Mono', monospace" text-anchor="middle">parse · filter · offset</text>
+  </g>
+  <g>
+    <rect x="560" y="96" width="200" height="64" rx="6" fill="#f5f5f5"/>
+    <rect x="560" y="96" width="200" height="64" rx="6" fill="#ffffff" stroke="#2d3142" stroke-width="1"/>
+    <rect x="568" y="102" width="32" height="12" rx="2" fill="none" stroke="rgba(45,49,66,0.4)" stroke-width="0.8"/>
+    <text x="584" y="111" fill="#4f5d75" font-size="7" font-family="'Geist Mono', monospace" text-anchor="middle" letter-spacing="0.08em">CODE</text>
+    <text x="660" y="132" fill="#2d3142" font-size="12" font-weight="600" font-family="'Geist', sans-serif" text-anchor="middle">Analyzer</text>
+    <text x="660" y="148" fill="#4f5d75" font-size="9" font-family="'Geist Mono', monospace" text-anchor="middle">narrative · prompt · parse</text>
+  </g>
+  <g>
+    <rect x="840" y="96" width="180" height="64" rx="6" fill="#f5f5f5"/>
+    <rect x="840" y="96" width="180" height="64" rx="6" fill="rgba(45,49,66,0.03)" stroke="rgba(45,49,66,0.30)" stroke-width="1"/>
+    <rect x="848" y="102" width="24" height="12" rx="2" fill="none" stroke="rgba(45,49,66,0.3)" stroke-width="0.8"/>
+    <text x="860" y="111" fill="#7a8399" font-size="7" font-family="'Geist Mono', monospace" text-anchor="middle" letter-spacing="0.08em">CLI</text>
+    <text x="930" y="132" fill="#2d3142" font-size="12" font-weight="600" font-family="'Geist', sans-serif" text-anchor="middle">Local agent CLI</text>
+    <text x="930" y="148" fill="#4f5d75" font-size="9" font-family="'Geist Mono', monospace" text-anchor="middle">print mode, stdin</text>
+  </g>
+  <g>
+    <rect x="560" y="256" width="200" height="64" rx="6" fill="#f5f5f5"/>
+    <rect x="560" y="256" width="200" height="64" rx="6" fill="rgba(45,49,66,0.05)" stroke="#4f5d75" stroke-width="1"/>
+    <rect x="568" y="262" width="24" height="12" rx="2" fill="none" stroke="rgba(79,93,117,0.5)" stroke-width="0.8"/>
+    <text x="580" y="271" fill="#4f5d75" font-size="7" font-family="'Geist Mono', monospace" text-anchor="middle" letter-spacing="0.08em">DB</text>
+    <text x="660" y="292" fill="#2d3142" font-size="12" font-weight="600" font-family="'Geist', sans-serif" text-anchor="middle">State store</text>
+    <text x="660" y="308" fill="#4f5d75" font-size="9" font-family="'Geist Mono', monospace" text-anchor="middle">SQLite · 6 tables</text>
+  </g>
+  <g>
+    <rect x="280" y="256" width="200" height="64" rx="6" fill="#f5f5f5"/>
+    <rect x="280" y="256" width="200" height="64" rx="6" fill="rgba(235,108,54,0.08)" stroke="#eb6c36" stroke-width="1.2"/>
+    <rect x="288" y="262" width="40" height="12" rx="2" fill="none" stroke="rgba(235,108,54,0.5)" stroke-width="0.8"/>
+    <text x="308" y="271" fill="#eb6c36" font-size="7" font-family="'Geist Mono', monospace" text-anchor="middle" letter-spacing="0.08em">HUMAN</text>
+    <text x="380" y="292" fill="#2d3142" font-size="12" font-weight="600" font-family="'Geist', sans-serif" text-anchor="middle">Review UI</text>
+    <text x="380" y="308" fill="#4f5d75" font-size="9" font-family="'Geist Mono', monospace" text-anchor="middle">approve · edit · skip</text>
+  </g>
+  <g>
+    <rect x="280" y="416" width="200" height="64" rx="6" fill="#f5f5f5"/>
+    <rect x="280" y="416" width="200" height="64" rx="6" fill="rgba(235,108,54,0.08)" stroke="#eb6c36" stroke-width="1.2"/>
+    <rect x="288" y="422" width="32" height="12" rx="2" fill="none" stroke="rgba(235,108,54,0.5)" stroke-width="0.8"/>
+    <text x="304" y="431" fill="#eb6c36" font-size="7" font-family="'Geist Mono', monospace" text-anchor="middle" letter-spacing="0.08em">CODE</text>
+    <text x="380" y="452" fill="#2d3142" font-size="12" font-weight="600" font-family="'Geist', sans-serif" text-anchor="middle">Applier</text>
+    <text x="380" y="468" fill="#4f5d75" font-size="9" font-family="'Geist Mono', monospace" text-anchor="middle">backup · merge · write</text>
+  </g>
+  <g>
+    <rect x="40" y="416" width="160" height="64" rx="6" fill="#f5f5f5"/>
+    <rect x="40" y="416" width="160" height="64" rx="6" fill="rgba(45,49,66,0.05)" stroke="#4f5d75" stroke-width="1"/>
+    <rect x="48" y="422" width="32" height="12" rx="2" fill="none" stroke="rgba(79,93,117,0.5)" stroke-width="0.8"/>
+    <text x="64" y="431" fill="#4f5d75" font-size="7" font-family="'Geist Mono', monospace" text-anchor="middle" letter-spacing="0.08em">FILE</text>
+    <text x="120" y="452" fill="#2d3142" font-size="12" font-weight="600" font-family="'Geist', sans-serif" text-anchor="middle">Instruction file</text>
+    <text x="120" y="468" fill="#4f5d75" font-size="9" font-family="'Geist Mono', monospace" text-anchor="middle">one marked block</text>
+  </g>
+
+  <line x1="40" y1="516" x2="1020" y2="516" stroke="rgba(45,49,66,0.12)" stroke-width="1"/>
+  <text x="40" y="540" fill="#2d3142" font-size="8" font-weight="500" font-family="'Geist Mono', monospace" letter-spacing="0.14em">LEGEND</text>
+  <rect x="104" y="531" width="14" height="10" rx="2" fill="rgba(235,108,54,0.08)" stroke="#eb6c36"/>
+  <text x="124" y="540" fill="#4f5d75" font-size="9" font-family="'Geist', sans-serif">Human gate and write path</text>
+  <rect x="273" y="531" width="14" height="10" rx="2" fill="#ffffff" stroke="#2d3142"/>
+  <text x="293" y="540" fill="#4f5d75" font-size="9" font-family="'Geist', sans-serif">Code</text>
+  <rect x="337" y="531" width="14" height="10" rx="2" fill="rgba(45,49,66,0.05)" stroke="#4f5d75"/>
+  <text x="357" y="540" fill="#4f5d75" font-size="9" font-family="'Geist', sans-serif">Stored data</text>
+  <rect x="436" y="531" width="14" height="10" rx="2" fill="rgba(45,49,66,0.03)" stroke="rgba(45,49,66,0.30)"/>
+  <text x="456" y="540" fill="#4f5d75" font-size="9" font-family="'Geist', sans-serif">External tool</text>
+  <line x1="545" y1="536" x2="565" y2="536" stroke="#eb6c36" stroke-width="1.4" marker-end="url(#loop-arrow-accent)"/>
+  <text x="573" y="540" fill="#4f5d75" font-size="9" font-family="'Geist', sans-serif">Approved findings</text>
+  <line x1="682" y1="536" x2="702" y2="536" stroke="#2e5aa8" stroke-width="1.2" marker-end="url(#loop-arrow-link)"/>
+  <text x="710" y="540" fill="#4f5d75" font-size="9" font-family="'Geist', sans-serif">Model call</text>
+  <line x1="784" y1="536" x2="804" y2="536" stroke="#4f5d75" stroke-width="1.2" stroke-dasharray="5,4" marker-end="url(#loop-arrow)"/>
+  <text x="812" y="540" fill="#4f5d75" font-size="9" font-family="'Geist', sans-serif">Side effect</text>
+</svg>
+</div>
+<figcaption>The model is reached only through a local process. Everything the loop remembers sits in one SQLite file, and the only write into the agent folder is the applier, after a backup.</figcaption>
+</figure>
+
+<div class="cards">
+  <div class="card"><h3><span class="dot accent"></span>Source</h3><p>Reads <code>.jsonl</code> files from the agent's projects folder with <code>readFileSync</code> and <code>statSync</code>. Nothing in this code writes to that tree. Two small interfaces (a session source and an instruction target) were kept from the plan so a second agent could be added. Only one session source exists.</p></div>
+  <div class="card"><h3><span class="dot accent"></span>Server</h3><p>A scan is a POST that returns 202 and runs in the background. A single in-process flag answers a second scan with 409. Progress goes out over server-sent events, a late subscriber receives the last final event, and a running-state endpoint lets a reloaded page re-attach.</p></div>
+  <div class="card"><h3><span class="dot"></span>State</h3><p>Six tables: sessions, improvements, active rules, runs, backups and context snapshots. Raw SQL through better-sqlite3 with bound parameters, WAL mode, foreign keys on. Migrations re-run safely: the schema uses <code>IF NOT EXISTS</code> and added columns are wrapped in a try block.</p></div>
+</div>
+<p>The CLI covers the same loop without the browser: <code>start</code> (the default), <code>scan</code>, <code>status</code>, <code>apply</code>, <code>rules</code> and a <code>doctor</code> check that includes free disk space.</p>
+
+<h2 id="scan-flow"><span class="n">04</span>From log file to model call</h2>
+<p class="sub">The scanner decides which files are worth a model call, and which part of each file.</p>
+<figure>
+<p class="scroll-hint" aria-hidden="true">Scroll sideways to see the full diagram →</p>
+<div class="diagram-container">
+<svg viewBox="0 0 1040 600" style="min-width:1040px" xmlns="http://www.w3.org/2000/svg" role="img" aria-labelledby="filter-title filter-desc">
+  <title id="filter-title">Which sessions reach the model</title>
+  <desc id="filter-desc">A scan parses each log, skips analyzed files that did not change, trims resumed files to their new tail, drops sessions with fewer than three user entries, then builds a capped narrative and sends sessions to the model in batches of five.</desc>
+  <defs>
+    <marker id="filter-arrow" markerWidth="8" markerHeight="6" refX="7" refY="3" orient="auto"><polygon points="0 0, 8 3, 0 6" fill="#4f5d75"/></marker>
+    <marker id="filter-arrow-link" markerWidth="8" markerHeight="6" refX="7" refY="3" orient="auto"><polygon points="0 0, 8 3, 0 6" fill="#2e5aa8"/></marker>
+    <marker id="filter-arrow-accent" markerWidth="8" markerHeight="6" refX="7" refY="3" orient="auto"><polygon points="0 0, 8 3, 0 6" fill="#eb6c36"/></marker>
+  </defs>
+  <rect width="100%" height="100%" fill="#f5f5f5"/>
+
+  <!-- spine -->
+  <line x1="460" y1="108" x2="460" y2="130" stroke="#4f5d75" stroke-width="1.2" marker-end="url(#filter-arrow)"/>
+  <line x1="460" y1="188" x2="460" y2="210" stroke="#4f5d75" stroke-width="1.2" marker-end="url(#filter-arrow)"/>
+  <line x1="460" y1="268" x2="460" y2="290" stroke="#4f5d75" stroke-width="1.2" marker-end="url(#filter-arrow)"/>
+  <line x1="460" y1="348" x2="460" y2="370" stroke="#4f5d75" stroke-width="1.2" marker-end="url(#filter-arrow)"/>
+  <line x1="460" y1="428" x2="460" y2="450" stroke="#eb6c36" stroke-width="1.4" marker-end="url(#filter-arrow-accent)"/>
+  <rect x="468" y="193" width="21" height="12" rx="2" fill="#f5f5f5"/>
+  <text x="472" y="202" fill="#4f5d75" font-size="8" font-family="'Geist Mono', monospace" letter-spacing="0.06em">NO</text>
+  <rect x="468" y="353" width="26" height="12" rx="2" fill="#f5f5f5"/>
+  <text x="472" y="362" fill="#4f5d75" font-size="8" font-family="'Geist Mono', monospace" letter-spacing="0.06em">YES</text>
+  <line x1="620" y1="160" x2="738" y2="160" stroke="#4f5d75" stroke-width="1.2" marker-end="url(#filter-arrow)"/>
+  <rect x="666" y="140" width="26" height="12" rx="2" fill="#f5f5f5"/>
+  <text x="679" y="149" fill="#4f5d75" font-size="8" font-family="'Geist Mono', monospace" text-anchor="middle" letter-spacing="0.06em">YES</text>
+  <line x1="300" y1="320" x2="242" y2="320" stroke="#4f5d75" stroke-width="1.2" marker-end="url(#filter-arrow)"/>
+  <rect x="261" y="300" width="21" height="12" rx="2" fill="#f5f5f5"/>
+  <text x="271" y="309" fill="#4f5d75" font-size="8" font-family="'Geist Mono', monospace" text-anchor="middle" letter-spacing="0.06em">NO</text>
+
+  <!-- nodes -->
+  <g>
+    <rect x="300" y="52" width="320" height="56" rx="6" fill="#f5f5f5"/>
+    <rect x="300" y="52" width="320" height="56" rx="6" fill="#ffffff" stroke="#2d3142" stroke-width="1"/>
+    <text x="460" y="80" fill="#2d3142" font-size="12" font-weight="600" font-family="'Geist', sans-serif" text-anchor="middle">Parse the log file</text>
+    <text x="460" y="96" fill="#4f5d75" font-size="9" font-family="'Geist Mono', monospace" text-anchor="middle">JSONL · bad lines skipped</text>
+  </g>
+  <g>
+    <rect x="300" y="132" width="320" height="56" rx="6" fill="#f5f5f5"/>
+    <rect x="300" y="132" width="320" height="56" rx="6" fill="#ffffff" stroke="#2d3142" stroke-width="1"/>
+    <text x="460" y="160" fill="#2d3142" font-size="12" font-weight="600" font-family="'Geist', sans-serif" text-anchor="middle">Analyzed before, file unchanged?</text>
+    <text x="460" y="176" fill="#4f5d75" font-size="9" font-family="'Geist Mono', monospace" text-anchor="middle">row by file path · pending rows retry in full</text>
+  </g>
+  <g>
+    <rect x="300" y="212" width="320" height="56" rx="6" fill="#f5f5f5"/>
+    <rect x="300" y="212" width="320" height="56" rx="6" fill="#ffffff" stroke="#2d3142" stroke-width="1"/>
+    <text x="460" y="240" fill="#2d3142" font-size="12" font-weight="600" font-family="'Geist', sans-serif" text-anchor="middle">Trim resumed sessions to the new tail</text>
+    <text x="460" y="256" fill="#4f5d75" font-size="9" font-family="'Geist Mono', monospace" text-anchor="middle">file newer than last run · offset = stored count</text>
+  </g>
+  <g>
+    <rect x="300" y="292" width="320" height="56" rx="6" fill="#f5f5f5"/>
+    <rect x="300" y="292" width="320" height="56" rx="6" fill="#ffffff" stroke="#2d3142" stroke-width="1"/>
+    <text x="460" y="320" fill="#2d3142" font-size="12" font-weight="600" font-family="'Geist', sans-serif" text-anchor="middle">At least 3 user entries?</text>
+    <text x="460" y="336" fill="#4f5d75" font-size="9" font-family="'Geist Mono', monospace" text-anchor="middle">counts every entry typed user</text>
+  </g>
+  <g>
+    <rect x="300" y="372" width="320" height="56" rx="6" fill="#f5f5f5"/>
+    <rect x="300" y="372" width="320" height="56" rx="6" fill="rgba(235,108,54,0.08)" stroke="#eb6c36" stroke-width="1.2"/>
+    <text x="460" y="400" fill="#2d3142" font-size="12" font-weight="600" font-family="'Geist', sans-serif" text-anchor="middle">Build the narrative</text>
+    <text x="460" y="416" fill="#4f5d75" font-size="9" font-family="'Geist Mono', monospace" text-anchor="middle">6,000 chars max · tool names only</text>
+  </g>
+  <g>
+    <rect x="300" y="452" width="320" height="56" rx="6" fill="#f5f5f5"/>
+    <rect x="300" y="452" width="320" height="56" rx="6" fill="#ffffff" stroke="#2d3142" stroke-width="1"/>
+    <text x="460" y="480" fill="#2d3142" font-size="12" font-weight="600" font-family="'Geist', sans-serif" text-anchor="middle">One call per batch</text>
+    <text x="460" y="496" fill="#4f5d75" font-size="9" font-family="'Geist Mono', monospace" text-anchor="middle">5 sessions · up to 5 findings</text>
+  </g>
+  <g>
+    <rect x="740" y="132" width="260" height="56" rx="6" fill="#f5f5f5"/>
+    <rect x="740" y="132" width="260" height="56" rx="6" fill="rgba(79,93,117,0.10)" stroke="#7a8399" stroke-width="1"/>
+    <text x="870" y="160" fill="#2d3142" font-size="12" font-weight="600" font-family="'Geist', sans-serif" text-anchor="middle">Skip</text>
+    <text x="870" y="176" fill="#4f5d75" font-size="9" font-family="'Geist Mono', monospace" text-anchor="middle">no model call</text>
+  </g>
+  <g>
+    <rect x="40" y="292" width="200" height="56" rx="6" fill="#f5f5f5"/>
+    <rect x="40" y="292" width="200" height="56" rx="6" fill="rgba(79,93,117,0.10)" stroke="#7a8399" stroke-width="1"/>
+    <text x="140" y="320" fill="#2d3142" font-size="12" font-weight="600" font-family="'Geist', sans-serif" text-anchor="middle">Mark skipped</text>
+    <text x="140" y="336" fill="#4f5d75" font-size="9" font-family="'Geist Mono', monospace" text-anchor="middle">never revisited</text>
+  </g>
+
+  <line x1="40" y1="548" x2="1000" y2="548" stroke="rgba(45,49,66,0.12)" stroke-width="1"/>
+  <text x="40" y="572" fill="#2d3142" font-size="8" font-weight="500" font-family="'Geist Mono', monospace" letter-spacing="0.14em">LEGEND</text>
+  <rect x="104" y="563" width="14" height="10" rx="2" fill="#ffffff" stroke="#2d3142"/>
+  <text x="124" y="572" fill="#4f5d75" font-size="9" font-family="'Geist', sans-serif">Check or step</text>
+  <rect x="213" y="563" width="14" height="10" rx="2" fill="rgba(235,108,54,0.08)" stroke="#eb6c36"/>
+  <text x="233" y="572" fill="#4f5d75" font-size="9" font-family="'Geist', sans-serif">Input to the model</text>
+  <rect x="347" y="563" width="14" height="10" rx="2" fill="rgba(79,93,117,0.10)" stroke="#7a8399"/>
+  <text x="367" y="572" fill="#4f5d75" font-size="9" font-family="'Geist', sans-serif">Short answer</text>
+</svg>
+</div>
+<figcaption>A session is analyzed once. It comes back only when its file grows after the last analysis, and then only the new messages are read.</figcaption>
+</figure>
+
+<ul>
+  <li><b>Parsing.</b> One line at a time, each in its own try block, so a half-written last line of a live session cannot lose the file. Six entry types are kept (user, assistant, progress, queue operation, system, file snapshot). Content blocks are text, thinking, tool use and tool result, and a tool result is parsed recursively. Any other block type is dropped.</li>
+  <li><b>Project path.</b> It comes from the <code>cwd</code> field inside the entries. The folder name encodes both path separators and dashes as dashes, so a directory name with a dash decodes to the wrong path. I kept a decoder with two worked examples in its comment, and nothing calls it.</li>
+  <li><b>Identity and resume.</b> The key is the file path. A row in <code>pending</code> is retried whole. A row in <code>analyzed</code> whose file mtime is newer than <code>analyzed_at</code> is analyzed again, starting at an offset equal to the message count stored last time. Everything else is skipped. If a log is rewritten shorter than the stored count, the offset points past the end and the session adds an empty narrative to its batch. Nothing handles that case.</li>
+  <li><b>Filter.</b> At least three entries typed user. The count includes every such entry, and the narrative builder has to skip user entries that hold only tool results, so a short session full of tool output can pass the filter. Subagent logs are excluded by file name, and the default window is 30 days of file mtime, checked before the file is parsed. The history has no measurement behind the 3 or the 30 days.</li>
+  <li><b>Batching.</b> Five sessions per call by default, with a 120 s timeout. Input per call is bounded by 5 × 6,000 characters plus the prompt and the current rule list. The plan notes that the local client shares a usage quota with interactive work, so it batches sessions and caps the calls per scan at 5. The 120 s is the timeout in the plan's config and the default in the client from the first server commit. The history has no measurement of batch latency, so it is an uncalibrated default. A call that times out is logged and returns no findings (see section 13).</li>
+</ul>
+
+<h2 id="prompt"><span class="n">05</span>What the model sees and returns</h2>
+<p>Each session is flattened into a short transcript. A user message is cut to 500 characters. An assistant turn becomes the names of the tools it called plus the first 150 characters of its text. Tool arguments and tool results are dropped, entries that carry only tool results are skipped, and the loop stops once 6,000 characters are collected. The check runs before each line, so the last line can push the total slightly over.</p>
+
+<p>The 150 characters come from a text helper that joins thinking blocks and text blocks in the order they appear. A turn that opens with a long thinking block spends the whole budget on thinking and the reply is cut. I checked this on a synthetic turn with a 200-character thinking block before the text. The helper was written for the session parser at 12:53, and the narrative builder imports it unchanged. No run of mine shows whether the thinking text helps the analysis or crowds out the reply. The limits of 500 and 150 characters were set in the 16:15 rewrite and not measured against any log.</p>
+<p>The sequence of tool names carries the process information. Edits before reads, a retry loop on one tool, or a long run of calls with no user turn in between are visible without any file content. Dropping the content also keeps most third-party text out of the prompt.</p>
+<p>The prompt asks for root causes that repeat across the sessions in the batch. A rule has to read as "when X, always Y before Z", a pattern seen once is ignored, and the answer is a JSON array of at most five objects. The prompt and the answers are in Vietnamese because my own sessions are. Each object has a category (one of five: code quality, tool usage, factual accuracy, communication, workflow), a severity, what happened, the correction the user gave, the suggested rule, and a target.</p>
+<p>The reply is plain text. I take everything from the first <code>[</code> to the last <code>]</code>, parse it, and keep objects that have string category and severity and a non-empty suggested rule. A reply with no array, or one that fails to parse, yields an empty list and a log line.</p>
+
+<p>Prose with brackets before the array breaks the slice. A reply such as "Here is [note] the result: [...]" is cut into text that is not valid JSON and gives an empty list; I checked the same regular expression on a synthetic string. The prompt asks for the JSON array and nothing else, and the repo keeps no count of malformed replies. The cap of five findings comes with a prompt line that prefers quality over quantity. I did not measure other caps.</p>
+
+<h2 id="evolution"><span class="n">06</span>How the analyzer changed in one afternoon</h2>
+<p class="sub">Times are commit times on 2026-03-23, JST.</p>
+<div class="table-wrap">
+<table>
+  <colgroup><col style="width:11%"><col style="width:12%"><col><col style="width:22%"></colgroup>
+  <thead><tr><th scope="col">Time</th><th scope="col">Commit</th><th scope="col">What the model received</th><th scope="col">Sessions per scan</th></tr></thead>
+  <tbody>
+    <tr><th scope="row">13:00</th><td><code>16d10c5</code></td><td>Only sessions where the keyword detector scored at least 0.6. For each hit, the user's message (up to 300 characters) and 200 characters of the assistant message before it.</td><td>At most 25 (batch 5 × 5 calls)</td></tr>
+    <tr><th scope="row">16:15</th><td><code>519f915</code></td><td>The keyword gate is gone. Every session with three or more user entries is sent as a narrative of up to 6,000 characters, five sessions per call.</td><td>At most 5, by mistake</td></tr>
+    <tr><th scope="row">16:47</th><td><code>c839755</code></td><td>All selected sessions in a single call, asking for recurring root causes only. A second model call merges rules when they are applied.</td><td>At most 5</td></tr>
+    <tr><th scope="row">17:01</th><td><code>f82ad45</code></td><td>Same single call. The cap formula is corrected to batch size × calls per scan.</td><td>At most 25</td></tr>
+    <tr><th scope="row">17:45</th><td><code>9f37f77</code></td><td>Batches of five until every qualifying session is done. A progress event is sent per batch.</td><td>No cap</td></tr>
+  </tbody>
+</table>
+</div>
+<p>The cap regression came in with the 16:15 rewrite and stood for 46 minutes before I fixed it at 17:01. I had changed the slice from batch size × calls to calls alone, and the fix commit message records the symptom: a scan capped at 5 sessions instead of 25.</p>
+<p>The second bug in that stretch was quieter. I added the merge switch to the TypeScript config type and the defaults, and forgot the Zod schema. Zod strips unknown keys on parse, so the setting was removed while the config loaded and the merge pass never ran. The commit that added the merge pass is at 16:47 and the fix at 17:01, so for 14 minutes of history the setting was dropped silently and the pass never ran.</p>
+<p>Moving from one call per scan to batches of five gave up something. Recurrence is now visible only inside a batch. A cause that appears once in each of two batches is seen as two single incidents.</p>
+
+<h2 id="dedupe"><span class="n">07</span>Keeping findings from piling up</h2>
+<p>Three layers act on duplicates, and each catches a different kind.</p>
+<ul>
+  <li><b>In the prompt.</b> The active rules are listed with an instruction not to repeat them. This is the only layer that understands paraphrase.</li>
+  <li><b>After the answer.</b> Each new rule is compared with every active rule by Jaccard similarity on lowercase whitespace-split words. Above 0.8 the finding is stored with the ids of the rules it resembles, and the review page shows a warning with the count. It does not block anything. I wrote 0.8 into the detector in the first analyzer commit, and the history has no tuning step. With ten-word rules it flags a pair that differs by one word (9 shared of 11 distinct gives 0.82) and passes a pair that differs by two (8 of 12 gives 0.67). Punctuation is not stripped, so it catches near copies and little else.</li>
+  <li><b>On apply.</b> With the merge switch on, the existing rules and the approved ones go to the model, which returns one list. The prompt tells the model to merge overlaps and add nothing new, and it caps the list at 15 rules. I have no recorded reason for 15, and the optimizer in the same code base defaults to 50 rules and 1,000 words, so the two limits were not set together. The code accepts any array of non-empty strings. The approved rules are appended instead when the call fails (non-zero exit, timeout or missing client) or when the reply does not parse into a non-empty list.</li>
+</ul>
+<p>The comparison set is the rules stored in the database. Hand-written rules in the file and findings still waiting for review are not part of it. The writer has a validation method that rejects duplicate or empty rules. Outside the tests nothing calls it.</p>
+
+<h2 id="write-path"><span class="n">08</span>The write path</h2>
+<p class="sub">Review state lives in <code>improvements.status</code>: pending, approved, edited, skipped, applied. The edit button stores the new text next to the original, and the applier uses the edited text when there is one.</p>
+<figure>
+<p class="scroll-hint" aria-hidden="true">Scroll sideways to see the full diagram →</p>
+<div class="diagram-container">
+<svg viewBox="0 0 1060 580" style="min-width:1060px" xmlns="http://www.w3.org/2000/svg" role="img" aria-labelledby="guard-title guard-desc">
+  <title id="guard-title">From pending finding to written rule</title>
+  <desc id="guard-desc">A finding moves from pending through human review to apply, either directly or after an optional dry-run preview; the applier snapshots the instruction file, optionally merges rules with a model call, writes the marked block, and a rollback can restore the snapshot.</desc>
+  <defs>
+    <marker id="guard-arrow" markerWidth="8" markerHeight="6" refX="7" refY="3" orient="auto"><polygon points="0 0, 8 3, 0 6" fill="#4f5d75"/></marker>
+    <marker id="guard-arrow-link" markerWidth="8" markerHeight="6" refX="7" refY="3" orient="auto"><polygon points="0 0, 8 3, 0 6" fill="#2e5aa8"/></marker>
+    <marker id="guard-arrow-accent" markerWidth="8" markerHeight="6" refX="7" refY="3" orient="auto"><polygon points="0 0, 8 3, 0 6" fill="#eb6c36"/></marker>
+  </defs>
+  <rect width="100%" height="100%" fill="#f5f5f5"/>
+
+  <!-- arrows first -->
+  <line x1="228" y1="128" x2="302" y2="128" stroke="#4f5d75" stroke-width="1.2" marker-end="url(#guard-arrow)"/>
+  <rect x="246" y="108" width="38" height="12" rx="2" fill="#f5f5f5"/>
+  <text x="265" y="117" fill="#4f5d75" font-size="8" font-family="'Geist Mono', monospace" text-anchor="middle" letter-spacing="0.06em">SHOWN</text>
+  <line x1="492" y1="128" x2="566" y2="128" stroke="#4f5d75" stroke-width="1.2" stroke-dasharray="5,4" marker-end="url(#guard-arrow)"/>
+  <rect x="505" y="108" width="49" height="12" rx="2" fill="#f5f5f5"/>
+  <text x="529" y="117" fill="#4f5d75" font-size="8" font-family="'Geist Mono', monospace" text-anchor="middle" letter-spacing="0.06em">PREVIEW</text>
+  <line x1="756" y1="128" x2="830" y2="128" stroke="#4f5d75" stroke-width="1.2" marker-end="url(#guard-arrow)"/>
+  <rect x="769" y="108" width="49" height="12" rx="2" fill="#f5f5f5"/>
+  <text x="793" y="117" fill="#4f5d75" font-size="8" font-family="'Geist Mono', monospace" text-anchor="middle" letter-spacing="0.06em">CONFIRM</text>
+  <line x1="926" y1="160" x2="926" y2="254" stroke="#4f5d75" stroke-width="1.2" marker-end="url(#guard-arrow)"/>
+  <rect x="934" y="200" width="54" height="12" rx="2" fill="#f5f5f5"/>
+  <text x="938" y="209" fill="#4f5d75" font-size="8" font-family="'Geist Mono', monospace" letter-spacing="0.06em">SNAPSHOT</text>
+  <line x1="830" y1="288" x2="758" y2="288" stroke="#4f5d75" stroke-width="1.2" marker-end="url(#guard-arrow)"/>
+  <rect x="778" y="268" width="32" height="12" rx="2" fill="#f5f5f5"/>
+  <text x="794" y="277" fill="#4f5d75" font-size="8" font-family="'Geist Mono', monospace" text-anchor="middle" letter-spacing="0.06em">THEN</text>
+  <line x1="566" y1="288" x2="494" y2="288" stroke="#4f5d75" stroke-width="1.2" marker-end="url(#guard-arrow)"/>
+  <rect x="509" y="268" width="43" height="12" rx="2" fill="#f5f5f5"/>
+  <text x="530" y="277" fill="#4f5d75" font-size="8" font-family="'Geist Mono', monospace" text-anchor="middle" letter-spacing="0.06em">MERGED</text>
+  <line x1="302" y1="288" x2="230" y2="288" stroke="#4f5d75" stroke-width="1.2" marker-end="url(#guard-arrow)"/>
+  <rect x="247" y="268" width="38" height="12" rx="2" fill="#f5f5f5"/>
+  <text x="266" y="277" fill="#4f5d75" font-size="8" font-family="'Geist Mono', monospace" text-anchor="middle" letter-spacing="0.06em">WRITE</text>
+  <path d="M 926 320 L 926 440 Q 926 448 918 448 L 758 448" fill="none" stroke="#4f5d75" stroke-width="1.2" stroke-dasharray="5,4" marker-end="url(#guard-arrow)"/>
+  <rect x="814" y="428" width="49" height="12" rx="2" fill="#f5f5f5"/>
+  <text x="838" y="437" fill="#4f5d75" font-size="8" font-family="'Geist Mono', monospace" text-anchor="middle" letter-spacing="0.06em">RESTORE</text>
+  <path d="M 568 448 L 142 448 Q 134 448 134 440 L 134 324" fill="none" stroke="#4f5d75" stroke-width="1.2" stroke-dasharray="5,4" marker-end="url(#guard-arrow)"/>
+  <rect x="324" y="428" width="60" height="12" rx="2" fill="#f5f5f5"/>
+  <text x="354" y="437" fill="#4f5d75" font-size="8" font-family="'Geist Mono', monospace" text-anchor="middle" letter-spacing="0.06em">OVERWRITE</text>
+
+  <path d="M 398 96 L 398 78 Q 398 70 406 70 L 918 70 Q 926 70 926 78 L 926 94" fill="none" stroke="#4f5d75" stroke-width="1.2" marker-end="url(#guard-arrow)"/>
+  <rect x="621" y="50" width="80" height="12" rx="2" fill="#f5f5f5"/>
+  <text x="661" y="59" fill="#4f5d75" font-size="8" font-family="'Geist Mono', monospace" text-anchor="middle" letter-spacing="0.06em">APPLY BUTTON</text>
+  <!-- nodes -->
+  <g>
+    <rect x="40" y="96" width="188" height="64" rx="6" fill="#f5f5f5"/>
+    <rect x="40" y="96" width="188" height="64" rx="6" fill="rgba(45,49,66,0.05)" stroke="#4f5d75" stroke-width="1"/>
+    <text x="134" y="124" fill="#2d3142" font-size="12" font-weight="600" font-family="'Geist', sans-serif" text-anchor="middle">Finding</text>
+    <text x="134" y="140" fill="#4f5d75" font-size="9" font-family="'Geist Mono', monospace" text-anchor="middle">status: pending</text>
+  </g>
+  <g>
+    <rect x="304" y="96" width="188" height="64" rx="6" fill="#f5f5f5"/>
+    <rect x="304" y="96" width="188" height="64" rx="6" fill="rgba(235,108,54,0.08)" stroke="#eb6c36" stroke-width="1.2"/>
+    <text x="398" y="124" fill="#2d3142" font-size="12" font-weight="600" font-family="'Geist', sans-serif" text-anchor="middle">Review</text>
+    <text x="398" y="140" fill="#4f5d75" font-size="9" font-family="'Geist Mono', monospace" text-anchor="middle">approve · edit · skip</text>
+  </g>
+  <g>
+    <rect x="568" y="96" width="188" height="64" rx="6" fill="#f5f5f5"/>
+    <rect x="568" y="96" width="188" height="64" rx="6" fill="#ffffff" stroke="#2d3142" stroke-width="1"/>
+    <text x="662" y="124" fill="#2d3142" font-size="12" font-weight="600" font-family="'Geist', sans-serif" text-anchor="middle">Dry run</text>
+    <text x="662" y="140" fill="#4f5d75" font-size="9" font-family="'Geist Mono', monospace" text-anchor="middle">preview · append only</text>
+  </g>
+  <g>
+    <rect x="832" y="96" width="188" height="64" rx="6" fill="#f5f5f5"/>
+    <rect x="832" y="96" width="188" height="64" rx="6" fill="#ffffff" stroke="#2d3142" stroke-width="1"/>
+    <text x="926" y="124" fill="#2d3142" font-size="12" font-weight="600" font-family="'Geist', sans-serif" text-anchor="middle">Apply</text>
+    <text x="926" y="140" fill="#4f5d75" font-size="9" font-family="'Geist Mono', monospace" text-anchor="middle">approved + edited only</text>
+  </g>
+  <g>
+    <rect x="832" y="256" width="188" height="64" rx="6" fill="#f5f5f5"/>
+    <rect x="832" y="256" width="188" height="64" rx="6" fill="rgba(235,108,54,0.08)" stroke="#eb6c36" stroke-width="1.2"/>
+    <text x="926" y="284" fill="#2d3142" font-size="12" font-weight="600" font-family="'Geist', sans-serif" text-anchor="middle">Backup</text>
+    <text x="926" y="300" fill="#4f5d75" font-size="9" font-family="'Geist Mono', monospace" text-anchor="middle">full file copy in SQLite</text>
+  </g>
+  <g>
+    <rect x="568" y="256" width="188" height="64" rx="6" fill="#f5f5f5"/>
+    <rect x="568" y="256" width="188" height="64" rx="6" fill="rgba(45,49,66,0.03)" stroke="rgba(45,49,66,0.30)" stroke-width="1"/>
+    <text x="662" y="284" fill="#2d3142" font-size="12" font-weight="600" font-family="'Geist', sans-serif" text-anchor="middle">Merge pass</text>
+    <text x="662" y="300" fill="#4f5d75" font-size="9" font-family="'Geist Mono', monospace" text-anchor="middle">model call · else append</text>
+  </g>
+  <g>
+    <rect x="304" y="256" width="188" height="64" rx="6" fill="#f5f5f5"/>
+    <rect x="304" y="256" width="188" height="64" rx="6" fill="#ffffff" stroke="#2d3142" stroke-width="1"/>
+    <text x="398" y="284" fill="#2d3142" font-size="12" font-weight="600" font-family="'Geist', sans-serif" text-anchor="middle">Write block</text>
+    <text x="398" y="300" fill="#4f5d75" font-size="9" font-family="'Geist Mono', monospace" text-anchor="middle">between two markers</text>
+  </g>
+  <g>
+    <rect x="40" y="256" width="188" height="64" rx="6" fill="#f5f5f5"/>
+    <rect x="40" y="256" width="188" height="64" rx="6" fill="rgba(45,49,66,0.05)" stroke="#4f5d75" stroke-width="1"/>
+    <text x="134" y="284" fill="#2d3142" font-size="12" font-weight="600" font-family="'Geist', sans-serif" text-anchor="middle">Instruction file</text>
+    <text x="134" y="300" fill="#4f5d75" font-size="9" font-family="'Geist Mono', monospace" text-anchor="middle">text above block kept</text>
+  </g>
+  <g>
+    <rect x="568" y="416" width="188" height="64" rx="6" fill="#f5f5f5"/>
+    <rect x="568" y="416" width="188" height="64" rx="6" fill="#ffffff" stroke="#2d3142" stroke-width="1"/>
+    <text x="662" y="444" fill="#2d3142" font-size="12" font-weight="600" font-family="'Geist', sans-serif" text-anchor="middle">Rollback</text>
+    <text x="662" y="460" fill="#4f5d75" font-size="9" font-family="'Geist Mono', monospace" text-anchor="middle">restore by backup id</text>
+  </g>
+
+  <line x1="40" y1="516" x2="1020" y2="516" stroke="rgba(45,49,66,0.12)" stroke-width="1"/>
+  <text x="40" y="540" fill="#2d3142" font-size="8" font-weight="500" font-family="'Geist Mono', monospace" letter-spacing="0.14em">LEGEND</text>
+  <rect x="104" y="531" width="14" height="10" rx="2" fill="rgba(235,108,54,0.08)" stroke="#eb6c36"/>
+  <text x="124" y="540" fill="#4f5d75" font-size="9" font-family="'Geist', sans-serif">Human decision or safety net</text>
+  <rect x="288" y="531" width="14" height="10" rx="2" fill="#ffffff" stroke="#2d3142"/>
+  <text x="308" y="540" fill="#4f5d75" font-size="9" font-family="'Geist', sans-serif">Step</text>
+  <rect x="352" y="531" width="14" height="10" rx="2" fill="rgba(45,49,66,0.05)" stroke="#4f5d75"/>
+  <text x="372" y="540" fill="#4f5d75" font-size="9" font-family="'Geist', sans-serif">Stored data</text>
+  <rect x="451" y="531" width="14" height="10" rx="2" fill="rgba(45,49,66,0.03)" stroke="rgba(45,49,66,0.30)"/>
+  <text x="471" y="540" fill="#4f5d75" font-size="9" font-family="'Geist', sans-serif">Model call</text>
+  <line x1="545" y1="536" x2="565" y2="536" stroke="#4f5d75" stroke-width="1.2" stroke-dasharray="5,4" marker-end="url(#guard-arrow)"/>
+  <text x="573" y="540" fill="#4f5d75" font-size="9" font-family="'Geist', sans-serif">Optional or recovery path</text>
+</svg>
+</div>
+<figcaption>The preview is optional and can differ from the result. The dry run appends the approved rules and skips the merge call, so with merging on the text written to disk can be shorter than the preview.</figcaption>
+</figure>
+
+<ul>
+  <li><b>Server-side gate.</b> The apply endpoint takes ids and loads each row itself. A row that is not approved or edited is dropped, and an empty set raises an error. The page cannot talk the server into applying something it did not approve.</li>
+  <li><b>The block.</b> The writer finds two comment markers and treats everything before the first as user text. It writes user text, a heading, the markers, one metadata comment (time, rule count, word count) and one <code>- </code> line per rule. Reading back takes only lines that start with that bullet.</li>
+  <li><b>Backup and restore.</b> The full file text goes into the backups table with a type and a timestamp before the write. The route never passes a run id, so that column stays empty. The rollback endpoint accepts a positive integer, loads the row and writes its text back to the stored path.</li>
+  <li><b>Injection through the logs.</b> A crafted log could try to steer the model into proposing a harmful rule. Tool results, the largest source of outside text, are removed from the narrative. User messages are cut to 500 characters but still sent. A person approves each rule before it is written, except through the CLI flag <code>apply --all</code>, which approves every pending finding on purpose.</li>
+  <li><b>Optimizer path.</b> A button on the rules page asks the model to keep, merge, rewrite or retire each rule (defaults 50 rules and 1,000 words). In its first version (<code>13cdaa9</code>) it changed only database rows. Commit <code>b96da92</code>, at 17:32, extended it to the hand-written bullets of the global file so the page shows the whole file. It rewrites or removes those lines directly, keyed by the exact bullet text. That path takes no backup, sits outside the marked block, and the page sends it with no dry run. I did not record why I left the backup out. The commit was one of the last two of the day, and section 13 lists the fix.</li>
+</ul>
+<div class="table-wrap">
+<table>
+  <colgroup><col style="width:30%"><col></colgroup>
+  <thead><tr><th scope="col">Risk</th><th scope="col">Control</th></tr></thead>
+  <tbody>
+    <tr><th scope="row">A bad rule from the model</th><td>Review status, edit before approval, and an optional preview with a confirm dialog. The Apply button also works without the preview.</td></tr>
+    <tr><th scope="row">Damage to hand-written text</th><td>Edits confined to the marked block, and a full backup before each write.</td></tr>
+    <tr><th scope="row">Malformed model output</th><td>Array extraction, field checks, empty list on failure. Merge falls back to append.</td></tr>
+    <tr><th scope="row">Two scans at once</th><td>One in-process flag and a 409 reply. It does not cover two server processes.</td></tr>
+    <tr><th scope="row">SQL injection</th><td>Bound parameters everywhere. The dynamic <code>UPDATE</code> builds its column list from fixed strings in code.</td></tr>
+    <tr><th scope="row">Request flooding</th><td>100 requests per minute per client on <code>/api</code> and a CORS allow-list of two local origins, the Vite dev server and the tool's own port. I set the 10 MB body limit in the first server commit. The largest bodies are lists of ids and rule text, so it is far higher than needed. Neither number was tuned.</td></tr>
+  </tbody>
+</table>
+</div>
+
+<h2 id="privacy"><span class="n">09</span>Privacy</h2>
+<p>Session logs hold whatever was typed or printed during work: file contents, paths, tokens that ended up in a command. The design keeps as little as possible from leaving the log folder.</p>
+<ul>
+  <li><b>What is sent.</b> The narrative lines, the project path of each session and the current rule list. The prompt travels over the standard input of a locally spawned client, so it is never in the process argument list. Only the fixed system prompt is an argument. The client uses its own existing login, and the model call goes to the same provider that served the original sessions.</li>
+  <li><b>No key in this tool.</b> The client spawned the local process from its first commit (12:49), but the health check still warned when an API key variable was missing and the config loader still read it. I deleted both at 14:03 (<code>cdba0b3</code>).</li>
+  <li><b>What is stored.</b> Session metadata (path, counts, status), findings, rules and backups, in one SQLite file in the home folder. Raw logs are never copied. Findings are model summaries and can quote user text, and backups are full copies of the instruction file.</li>
+  <li><b>Local only.</b> The tool is meant to run on the developer's own machine, next to the logs it reads. Scrubbing of narrative text and binding the server to the loopback address are listed under known limits.</li>
+</ul>
+
+<h2 id="decisions"><span class="n">10</span>Key engineering decisions</h2>
+<div class="table-wrap">
+<table>
+  <colgroup><col style="width:24%"><col style="width:24%"><col></colgroup>
+  <thead><tr><th scope="col">Decision</th><th scope="col">Rejected alternative</th><th scope="col">Reason</th></tr></thead>
+  <tbody>
+    <tr><th scope="row">Spawn the agent's CLI in print mode, prompt on stdin</th><td>Direct HTTP API with a stored key</td><td>Reuses a login that exists, adds no secret to this tool. The cost is one process per call, a 120 s timeout and text output that I parse with a bracket match.</td></tr>
+    <tr><th scope="row">Whole-session narrative with tool names</th><td>Keyword-triggered excerpts</td><td>Excerpts only see mistakes the user complained about, and the phrase list matches substrings. The narrative shows process errors and silent wrong assumptions, at the price of reading every qualifying session. The detector and its 15 tests stayed in the tree, unused. The 16:15 commit message records the replacement but not what prompted it; the substring match is a defect I can reproduce in the code.</td></tr>
+    <tr><th scope="row">Recurring root causes, at most 5 per call</th><td>One finding per incident</td><td>The commit replaced per-session detection with a search for patterns that repeat. One cause behind several symptoms gives one rule to review. I did not measure rule quality before and after.</td></tr>
+    <tr><th scope="row">Batches of 5 until done</th><td>One call for everything, with a cap</td><td>The one-call version needed a cap to stay small, and the cap left sessions unscanned. Recurrence across batches is lost.</td></tr>
+    <tr><th scope="row">Track by file path and mtime, analyze only the tail</th><td>Content hashes or whole-file re-analysis</td><td>A stat call is cheap and the stored message count is a ready offset. A touch without new messages wastes one slot in a batch.</td></tr>
+    <tr><th scope="row">Status machine with a server-side re-check</th><td>Auto-apply above a severity</td><td>Severity is the model's own label, and nothing in the tool compares it with outcomes. The server rereads the status from the database at apply time.</td></tr>
+    <tr><th scope="row">Marked block, backups as database rows</th><td>Patching lines in place, backup files beside the target</td><td>Block boundaries make parsing and rewriting simple. Backups list with one query, and no stray files appear in the agent's config folder.</td></tr>
+    <tr><th scope="row">Plan v5 cut scope</th><td>Plan v4: 11 pages, 28+ endpoints, a second agent from the start</td><td>The v5 plan in the first commit cut the UI from 11 pages to 4, the routes from 28+ endpoints to 18, and deferred the second agent. Its estimates were 184 h for v4 and 153 h for v5 (MVP about 90 h), written task by task before any code. Of the 29 commits, 21 carry a numbered plan task in the subject and all 21 landed between 12:39 and 13:16.</td></tr>
+  </tbody>
+</table>
+</div>
+
+<h2 id="verification"><span class="n">11</span>How it is verified</h2>
+<div class="cards">
+  <div class="card"><h3><span class="dot accent"></span>63 test cases</h3><p>Five Vitest files in the server package: the instruction-file writer (21), the keyword detector (15), the session parser (14), the apply pipeline (6) and the scan pipeline (7). On Node 20 the run printed <code>Test Files  5 passed (5)</code> and <code>Tests  63 passed (63)</code>.</p></div>
+  <div class="card"><h3><span class="dot ink"></span>No network, no real logs</h3><p>The model client and the log source are mocked in the scan test, which runs against in-memory SQLite and four small fixture sessions. The writer tests use temporary files.</p></div>
+  <div class="card"><h3><span class="dot"></span>Checks while writing this</h3><p>I ran the built writer and redactor on synthetic input and found the three defects described below the cards.</p></div>
+</div>
+<ul>
+  <li><b>Repeated heading.</b> The writer emits a heading line before the start marker, and the parser treats everything before the marker as hand-written text, including that heading. Each apply adds another copy. After three writes the file had three headings and one marker. The round-trip test passes because it compares only the rules.</li>
+  <li><b>Dropped trailing text.</b> The parser ignores everything after the end marker, so text added below the block disappears on the next apply.</li>
+  <li><b>Hyphenated-key gap.</b> The pattern for keys that start with <code>sk-</code> needs 32 letters or digits in a row. A synthetic key with hyphens after the prefix was left as it was, while a plain run of 40 letters was replaced by a placeholder.</li>
+</ul>
+<p>Coverage has holes. Nothing tests the merge pass, the redactor, the narrative builder, the optimizer, the rollback endpoint or the resume offset. The conflict check appears in the tests only as an empty field. The three paths the plan called critical (parser, detector, writer) got their tests in one commit, <code>60978ad</code>, minutes after the code, so the plan's test-first intent did not hold in the history.</p>
+<p>The tests need the Node version the SQLite binding was built for. The binding is better-sqlite3 11.10.0, built for module version 115 (Node 20), and Node 24 asks for 137. The 13 failures are the 13 tests that open SQLite, 6 in the apply pipeline and 7 in the scan pipeline. The other 50 never touch it. Under Node 24 the run printed 13 failed and 50 passed, and Node 22 printed the same module-version error. Under Node 20 all 63 pass.</p>
+
+<h2 id="role"><span class="n">12</span>My role</h2>
+<ul>
+  <li><b>Scope in git.</b> 29 commits, built in one day. The first holds two planning documents (1,558 lines), which I removed at 16:15 once the code replaced them. Twenty-one commits are numbered tasks from that plan, and the other seven, from 14:03 to 17:45, are fixes, a refactor and the analyzer redesign.</li>
+  <li><b>Where the work went.</b> The scanner and the CLI were the most-changed files, 6 commits each, followed by the analyzer prompts and the applier with 4 each. The defects in sections 06, 07 and 11 sit in the scanner, the config schema, the instruction-file writer and the redactor.</li>
+  <li><b>Decisions in my commit messages.</b> Dropping the API key (<code>cdba0b3</code>), replacing the keyword gate with the narrative (<code>519f915</code>), cross-session analysis and the merge pass (<code>c839755</code>), scanning to completion in batches (<code>9f37f77</code>), and writing to the global file only, never to the repository's own (<code>519f915</code>).</li>
+</ul>
+
+<h2 id="limits"><span class="n">13</span>Known limits and next steps</h2>
+<ul>
+  <li><b>Redaction is not wired in yet.</b> The redactor for emails, token shapes and home paths exists but the pipeline does not call it. It only rewrites string content, and its key pattern misses keys with hyphens inside. Next: call it on every narrative line, handle block content, fix the pattern and add tests for each pattern.</li>
+  <li><b>Local use only.</b> The server has no authentication and should be bound to the loopback address before it runs anywhere shared.</li>
+  <li><b>The optimizer needs a review step.</b> It should take a backup and return a dry-run list for approval instead of writing directly.</li>
+  <li><b>Failure handling.</b> A timeout, a non-zero exit or an unparsable reply returns no findings, and the batch is still marked analyzed. A failed model call should leave sessions pending so the next scan retries them.</li>
+  <li><b>Writer round trip.</b> The heading repeats on every apply and text below the end marker is dropped (section 11). Next: remove the heading from the hand-written part on read and keep the text after the end marker.</li>
+  <li><b>Assistant snippet.</b> Thinking text counts toward the 150 characters, so a reply can be cut off. Next: take text blocks only and compare findings on a few logs.</li>
+  <li><b>Long sessions.</b> Only the first 6,000 characters of a session are read. Sampling across the whole session is the next step.</li>
+  <li><b>Effectiveness is not measured.</b> The plan defines it as the drop in a category's correction rate after a rule is added. Implementing that is what would show whether the rules help.</li>
+</ul>
+
+<footer>Agent Learning Loop · technical proposal · © 2026 Huy Văn · CC BY 4.0</footer>
+</main>
+</body>
+</html>
