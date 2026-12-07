@@ -4,7 +4,7 @@
 
 A local tool that reads coding-agent session logs, uses a model to find recurring mistakes, and writes new rules to the instruction file after manual approval.
 
-[Read the full technical proposal →](https://vvhuy298.github.io/agent-learning-loop/)
+[Read the engineering notes →](https://vvhuy298.github.io/agent-learning-loop/)
 
 ![Tests 63 passing](https://img.shields.io/badge/tests-63%20passing-2f6f4e?style=flat-square)
 ![Narrative 6000 characters per session](https://img.shields.io/badge/narrative-6%2C000%20chars%2Fsession-eb6c36?style=flat-square)
@@ -13,6 +13,8 @@ A local tool that reads coding-agent session logs, uses a model to find recurrin
 </div>
 
 ---
+
+**Status:** Local prototype. Tested on synthetic sessions only; redaction and loopback-only binding are not wired in yet.
 
 > This repository is the public write-up of a tool I designed and built. It covers the architecture, the trade-offs and the defects I found in review. I built it in one day from a written plan (29 commits), and the later redesigns are in section 06 of the proposal. The source code is not published. The tests use synthetic sessions, and the repository holds no record of what the tool found on real logs, so this page makes no claim about that.
 
@@ -78,7 +80,7 @@ Tool results are stripped before prompting, raw logs are not stored in SQLite, a
 
 | Path | What |
 |---|---|
-| [`docs/index.html`](docs/index.html) | The full technical proposal, published with GitHub Pages |
+| [`docs/index.html`](docs/index.html) | The full engineering notes, published with GitHub Pages |
 | [`docs/diagrams/`](docs/diagrams) | Diagram images used above |
 
 ---

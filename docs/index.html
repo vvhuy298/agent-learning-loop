@@ -92,8 +92,9 @@ footer { margin-top: 72px; padding-top: 16px; border-top: 1px solid var(--rule);
 <body>
 <main class="wrap">
 
-<p class="eyebrow">Technical proposal · Developer tooling</p>
+<p class="eyebrow">Engineering notes · Developer tooling</p>
 <h1>A review-gated loop that turns agent session logs into rules</h1>
+<p class="note" style="margin:0 0 14px"><b>Status:</b> Local prototype. Tested on synthetic sessions only; redaction and loopback-only binding are not wired in yet.</p>
 <p class="lede">A local tool that reads the logs a coding agent writes for every session and asks a model which mistakes recur. Each finding appears in a web page where a person approves, edits or skips it, and only an approved rule is written into the agent's global instruction file. The first working version was committed on one day, from a written plan. Section 06 covers how the analyzer changed that afternoon.</p>
 
 <section class="stats" aria-label="Key figures">
@@ -601,7 +602,7 @@ footer { margin-top: 72px; padding-top: 16px; border-top: 1px solid var(--rule);
   <li><b>Effectiveness is not measured.</b> The plan defines it as the drop in a category's correction rate after a rule is added. Implementing that is what would show whether the rules help.</li>
 </ul>
 
-<footer>Agent Learning Loop · technical proposal · © 2026 Huy Văn · CC BY 4.0</footer>
+<footer>Agent Learning Loop · engineering notes · © 2026 Huy Văn · CC BY 4.0</footer>
 </main>
 </body>
 </html>
